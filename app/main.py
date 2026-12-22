@@ -85,9 +85,10 @@ async def lifespan(app):
 app = FastAPI(title="NSE Group 1 Hunter", version=VERSION, lifespan=lifespan)
 
 
-@app.get("/ping")
+@app.api_route("/ping", methods=["GET", "HEAD"], include_in_schema=False)
 async def ping():
-    return {"status": "ok", "mode": "SIGNAL_ONLY", "orders_enabled": False}
+    """Cheap liveness probe; deliberately independent of DB and market runtime."""
+    return Response(status_code=200)
 
 
 @app.get("/health")
