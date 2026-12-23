@@ -81,3 +81,13 @@ async def test_repaired_gap_is_still_evaluated(monkeypatch):
     assert not published
     await rt.accept(bars[-4:])           # REST repair fills it
     assert len(published) == 1
+
+
+def test_dynamic_candidate_diagnostics_separate_unresolved_and_unselected():
+    skipped, unresolved = runtime_module._candidate_diagnostics(
+        ["APLAPOLLO", "AARTIIND", "BIOCON", "IEX"],
+        {"APLAPOLLO"},
+        {"APLAPOLLO", "BIOCON"},
+    )
+    assert skipped == ["BIOCON"]
+    assert unresolved == ["AARTIIND", "IEX"]
