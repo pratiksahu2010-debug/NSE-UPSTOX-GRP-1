@@ -110,8 +110,11 @@ class MarketRuntime:
             logger.exception("Database prune failed; continuing")
 
         loop = asyncio.get_running_loop()
+        feed_keys = list(self.symbol_by_key)
+        if self.benchmark_key:
+            feed_keys.append(self.benchmark_key)
         self.streamer = UpstoxMarketStreamer(
-            settings.upstox_access_token, keys,
+            settings.upstox_access_token, feed_keys,
             on_minutes=lambda batch: loop.call_soon_threadsafe(self.enqueue, batch),
             on_gap=self.builder.reset)
         self.tasks = [asyncio.create_task(job(), name=job.__name__) for job in
