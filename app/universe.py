@@ -34,7 +34,14 @@ def rank_dynamic_symbols(history: dict, symbol_by_key: dict[str, str],
         recent = [bar for bar in valid if bar.start.astimezone(IST).date() in dates]
         if len(recent) < 20:
             continue
-        turnover[symbol] = median(bar.close * bar.volume for bar in recent)
+        daily_value: dict[object, float] = {}
+        for bar in recent:
+            day = bar.start.astimezone(IST).date()
+            daily_value[day] = daily_value.get(day, 0.0) + bar.close * bar.volume
+        median_daily_value = median(daily_value.values())
+        if median_daily_value < 50_000_000:  # ₹5 crore median cash turnover/day
+            continue
+        turnover[symbol] = median_daily_value
         movement[symbol] = median((bar.high - bar.low) / bar.close for bar in recent)
     if not turnover:
         return []

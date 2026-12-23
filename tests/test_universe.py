@@ -50,8 +50,8 @@ def test_dynamic_rank_prefers_liquid_candidates_and_skips_thin_history():
     for day in range(5):
         for slot in range(5):
             stamp = start + timedelta(days=day, minutes=5 * slot)
-            history["LOW"].append(Candle("LOW", stamp, 100, 100.5, 99.5, 100, 100))
-            history["HIGH"].append(Candle("HIGH", stamp, 100, 102, 99, 101, 2000))
+            history["LOW"].append(Candle("LOW", stamp, 100, 100.5, 99.5, 100, 200000))
+            history["HIGH"].append(Candle("HIGH", stamp, 100, 102, 99, 101, 2000000))
             if day == 4 and slot == 0:
                 history["THIN"].append(Candle("THIN", stamp, 100, 101, 99, 100, 10))
     selected = rank_dynamic_symbols(history, {"LOW": "LOW", "HIGH": "HIGH", "THIN": "THIN"},
