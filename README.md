@@ -23,6 +23,12 @@ Core checks: flat-to-rising VWAP slope for longs (mirrored for shorts), no exces
 
 Thresholds are starting values, not validated profitability claims. Backtest and paper trade before relying on them. The current replay uses underlying candles, not actual option contract premiums; CE/PE spread, liquidity, slippage, and round-trip costs still require separate validation.
 
+## Dynamic Momentum Universe
+
+The original core watchlist remains active. At startup/daily refresh, the app warms a broader curated F&O candidate pool using completed 5-minute history, ranks candidates by recent traded-value liquidity and candle-range activity, and selects up to 30 additional symbols. These additions run **Momentum Explosion only**; VWAP Reclaim remains on the core watchlist. The selection is stable for the session and recalculated at the next daily refresh. Candidates without a current instrument or sufficient history are skipped. Check `/health` for `dynamic_momentum_symbols`, `dynamic_momentum_count`, and `dynamic_candidates_skipped`.
+
+This ranking is a screening heuristic, not a profitability claim. It uses underlying cash-market candles; option-contract liquidity/spread still needs separate checks.
+
 ## Data path
 
 Upstox Market Data Feed V3 (protobuf) -> I1 minutes -> closed 5m bars -> engines -> Postgres outbox -> Telegram. Missed candles are refetched from the intraday REST API.

@@ -39,13 +39,15 @@ def data_complete(bars: list[Candle]) -> bool:
 
 
 def evaluate_latest(bars: list[Candle], symbol: str, now: datetime,
-                    benchmark: dict[datetime, Candle] | None = None) -> Signal | None:
+                    benchmark: dict[datetime, Candle] | None = None,
+                    momentum_only: bool = False) -> Signal | None:
     if len(bars) < 100 or not fresh(bars[-1].start, now) or not data_complete(bars):
         return None
     common = {"cutoff": settings.entry_cutoff, "min_room_r": settings.min_room_r}
     return scan(
         Series(bars), len(bars) - 1, symbol,
-        enable_momentum=settings.enable_momentum, enable_pullback=settings.enable_vwap_pullback,
+        enable_momentum=settings.enable_momentum,
+        enable_pullback=settings.enable_vwap_pullback and not momentum_only,
         min_score=settings.min_score, momentum_params=MomentumParams(**common),
         pullback_params=PullbackParams(**common), benchmark=benchmark,
     )
