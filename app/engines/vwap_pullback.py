@@ -45,7 +45,7 @@ def evaluate(s: Series, i: int, symbol: str, p: PullbackParams = PullbackParams(
     if i < 30 or not tradable(s, i, p.cutoff):
         return []
     start = s.day_start[i]
-    if i - start < p.slope_lookback + 3:
+    if i - start < p.slope_lookback + 2:
         return []
     bars, bar, atr, chop = s.bars, s.bars[i], s.atr[i - 1], s.chop[i]
     if chop is None or chop >= p.max_chop or not any(b.volume for b in bars[start:i + 1]):
