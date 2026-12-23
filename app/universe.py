@@ -20,8 +20,8 @@ def rank_dynamic_symbols(history: dict, symbol_by_key: dict[str, str],
                          min_history_bars: int = 500) -> list[str]:
     """Rank by recent completed 5m traded value and candle range.
 
-    Uses up to five recent trading dates. At least 20 positive-volume bars
-    are required, so symbols with missing/thin history are not promoted.
+    Uses up to five recent trading dates. Candidates need 500 valid bars overall,
+    at least 20 recent bars, and ₹5 crore median daily traded value.
     """
     if limit <= 0 or not candidates:
         return []
