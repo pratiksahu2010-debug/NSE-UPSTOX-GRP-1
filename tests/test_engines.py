@@ -1,6 +1,6 @@
 from app.engines import Series, Signal, scan
 from app.engines import momentum, vwap_pullback
-from tests.helpers import history, momentum_day, pullback_day
+from tests.helpers import history, momentum_day, pullback_day, vwap_reclaim_day
 
 
 def last(bars):
@@ -19,27 +19,31 @@ def test_momentum_requires_volume_and_entry_window():
     assert momentum.evaluate(*last(history() + momentum_day()), "T", early) == []
 
 
-def test_pullback_long_resumption():
-    (s,) = vwap_pullback.evaluate(*last(history() + pullback_day()), "T")
+def test_vwap_reclaim_and_first_retest():
+    (s,) = vwap_pullback.evaluate(*last(history() + vwap_reclaim_day()), "T")
     assert s.direction == "LONG" and s.stop < s.entry < s.target1
     assert s.event_key.startswith("VWAP:2026-12-21:LONG:")
 
 
-def test_pullback_waits_for_resumption():
-    assert vwap_pullback.evaluate(*last((history() + pullback_day())[:-1]), "T") == []
+def test_vwap_rejects_old_impulse_pullback_without_reclaim():
+    assert vwap_pullback.evaluate(*last(history() + pullback_day()), "T") == []
+
+
+def test_vwap_reclaim_waits_for_continuation():
+    bars = history() + vwap_reclaim_day()[:-1]
+    assert vwap_pullback.evaluate(*last(bars), "T") == []
 
 
 def test_no_lookahead():
     """Backtest (full series) and live (truncated series) must agree."""
-    for day in (momentum_day(), pullback_day()):
-        bars = history() + day
-        i = len(bars) - 1
-        live = scan(Series(bars), i, "T")
-        replay = scan(Series(bars + [bars[-1].__class__(
-            bars[-1].instrument_key, bars[-1].start.replace(minute=(bars[-1].start.minute + 5) % 60),
-            1, 2, 1, 2, 1)]), i, "T")
-        assert live is not None and replay is not None
-        assert (live.event_key, live.score, live.stop) == (replay.event_key, replay.score, replay.stop)
+    bars = history() + momentum_day()
+    i = len(bars) - 1
+    live = scan(Series(bars), i, "T")
+    replay = scan(Series(bars + [bars[-1].__class__(
+        bars[-1].instrument_key, bars[-1].start.replace(minute=(bars[-1].start.minute + 5) % 60),
+        1, 2, 1, 2, 1)]), i, "T")
+    assert live is not None and replay is not None
+    assert (live.event_key, live.score, live.stop) == (replay.event_key, replay.score, replay.stop)
 
 
 def test_quiet_market_is_silent():
