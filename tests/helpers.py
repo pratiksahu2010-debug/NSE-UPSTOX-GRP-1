@@ -64,8 +64,8 @@ def vwap_reclaim_day() -> list[Candle]:
     """Below VWAP -> strong reclaim -> quieter VWAP retest -> continuation."""
     rows = [
         (99.8, 1000), (99.7, 1000), (99.8, 1000), (99.7, 1000),
-        (99.8, 1000), (99.7, 1000), (101.2, 5000),
-        (100.7, 1300), (101.5, 3200),
+        (99.8, 1000), (99.7, 1000), (101.8, 5000),
+        (100.7, 1300), (102.3, 3200),
     ]
     out, previous = [], 99.9
     for i, (close, volume) in enumerate(rows):
