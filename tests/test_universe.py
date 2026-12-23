@@ -55,6 +55,6 @@ def test_dynamic_rank_prefers_liquid_candidates_and_skips_thin_history():
             if day == 4 and slot == 0:
                 history["THIN"].append(Candle("THIN", stamp, 100, 101, 99, 100, 10))
     selected = rank_dynamic_symbols(history, {"LOW": "LOW", "HIGH": "HIGH", "THIN": "THIN"},
-                                    ["LOW", "HIGH", "THIN"], limit=2)
+                                    ["LOW", "HIGH", "THIN"], limit=2, min_history_bars=20)
     assert selected == ["HIGH", "LOW"]
     assert "THIN" not in selected

@@ -16,7 +16,8 @@ def _percentile_ranks(values: dict[str, float]) -> dict[str, float]:
 
 
 def rank_dynamic_symbols(history: dict, symbol_by_key: dict[str, str],
-                         candidates: list[str], limit: int = 30) -> list[str]:
+                         candidates: list[str], limit: int = 30,
+                         min_history_bars: int = 500) -> list[str]:
     """Rank by recent completed 5m traded value and candle range.
 
     Uses up to five recent trading dates. At least 20 positive-volume bars
@@ -30,6 +31,8 @@ def rank_dynamic_symbols(history: dict, symbol_by_key: dict[str, str],
         if symbol not in candidates:
             continue
         valid = [bar for bar in history.get(key, []) if bar.volume > 0 and bar.close > 0]
+        if len(valid) < min_history_bars:
+            continue
         dates = sorted({bar.start.astimezone(IST).date() for bar in valid})[-5:]
         recent = [bar for bar in valid if bar.start.astimezone(IST).date() in dates]
         if len(recent) < 20:
