@@ -48,7 +48,7 @@ def momentum_day(volume=4000) -> list[Candle]:
 
 
 def pullback_day(resume_volume=2500) -> list[Candle]:
-    """Impulse, three quiet candles back to the EMAs, then resumption."""
+    """Legacy impulse-pullback fixture; no longer a valid VWAP-engine setup."""
     out, prev = [], 101.0
     rows = [(101.3, 2000), (101.6, 2000), (101.9, 2000), (102.3, 2500), (102.7, 2500),
             (103.1, 3000), (103.5, 3000), (103.9, 3000), (104.3, 3000),
@@ -57,4 +57,20 @@ def pullback_day(resume_volume=2500) -> list[Candle]:
     for i, (c, v) in enumerate(rows):
         out.append(bar(TODAY, i, prev, max(prev, c) + 0.1, min(prev, c) - 0.1, c, v))
         prev = c
+    return out
+
+
+def vwap_reclaim_day() -> list[Candle]:
+    """Below VWAP -> strong reclaim -> quieter VWAP retest -> continuation."""
+    rows = [
+        (99.8, 1000), (99.7, 1000), (99.8, 1000), (99.7, 1000),
+        (99.8, 1000), (99.7, 1000), (101.8, 5000),
+        (100.7, 1300), (102.3, 3200),
+    ]
+    out, previous = [], 99.9
+    for i, (close, volume) in enumerate(rows):
+        high = max(previous, close) + (0.15 if i != 6 else 0.25)
+        low = (min(previous, close) - 0.15) if i != 7 else 100.20
+        out.append(bar(TODAY, i, previous, high, low, close, volume))
+        previous = close
     return out
