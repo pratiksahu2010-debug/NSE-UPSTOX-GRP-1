@@ -19,6 +19,7 @@ from app.engine import data_complete, deliver_pending_alerts, evaluate_latest, f
 from app.history import fetch_intraday, warmup
 from app.instruments import resolve_symbols
 from app.session import IST, expected_bars, is_session_bar
+from app.universe import rank_dynamic_symbols
 from app.streamer import UpstoxMarketStreamer
 from app.upstox_feed import Candle, ClosedFiveMinuteBuilder
 
@@ -47,6 +48,8 @@ class MarketRuntime:
         self.benchmark_key = settings.benchmark_key.strip()
         self.symbol_by_key: dict[str, str] = {}
         self.unresolved: list[str] = []
+        self.dynamic_symbols: set[str] = set()
+        self.dynamic_candidates_skipped: list[str] = []
         self.last_minute_at: dict[str, datetime] = {}
         self._evaluated: dict[str, datetime] = {}
         self._repairs: dict[str, tuple[int, int, float]] = {}
@@ -66,17 +69,35 @@ class MarketRuntime:
                 raise RuntimeError("Production requires DATABASE_URL, UPSTOX_ACCESS_TOKEN and a watchlist")
             logger.warning("Market ingestion disabled: incomplete configuration")
             return
-        resolved, self.unresolved = await resolve_symbols(settings.symbols)
-        if not resolved:
+        core_symbols = settings.symbols
+        candidate_symbols = settings.dynamic_candidate_symbols
+        requested_symbols = list(dict.fromkeys(core_symbols + candidate_symbols))
+        resolved_all, self.unresolved = await resolve_symbols(requested_symbols)
+        if not resolved_all:
             raise RuntimeError("No watchlist instruments resolved")
-        self.symbol_by_key = {key: symbol for symbol, key in resolved.items()}
+        all_symbol_by_key = {key: symbol for symbol, key in resolved_all.items()}
         self.client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=8.0),
                                         limits=httpx.Limits(max_connections=8))
 
-        keys = list(self.symbol_by_key)
+        # Warm the broader candidate pool, rank completed 5m history, then
+        # subscribe only to the core plus today's selected dynamic symbols.
+        candidate_keys = list(all_symbol_by_key)
         if self.benchmark_key:
-            keys.append(self.benchmark_key)
-        history = await warmup(self.client, settings.upstox_access_token, keys)
+            candidate_keys.append(self.benchmark_key)
+        candidate_history = await warmup(self.client, settings.upstox_access_token, candidate_keys)
+        selected = rank_dynamic_symbols(candidate_history, all_symbol_by_key,
+                                        candidate_symbols, settings.dynamic_symbol_count)
+        self.dynamic_symbols = set(selected)
+        selected_names = set(core_symbols) | self.dynamic_symbols
+        resolved = {symbol: key for symbol, key in resolved_all.items() if symbol in selected_names}
+        self.dynamic_candidates_skipped = [s for s in candidate_symbols if s not in self.dynamic_symbols]
+        self.unresolved.extend(s for s in candidate_symbols if s not in resolved_all)
+        if not resolved:
+            raise RuntimeError("No active instruments selected")
+        self.symbol_by_key = {key: symbol for symbol, key in resolved.items()}
+        active_keys = set(self.symbol_by_key)
+        history = {key: rows for key, rows in candidate_history.items()
+                   if key in active_keys or key == self.benchmark_key}
         for key, rows in history.items():
             self.bars[key] = {bar.start: bar for bar in rows[-KEEP_BARS:]}
         warmed = self.warmed()
@@ -89,8 +110,11 @@ class MarketRuntime:
             logger.exception("Database prune failed; continuing")
 
         loop = asyncio.get_running_loop()
+        feed_keys = list(self.symbol_by_key)
+        if self.benchmark_key:
+            feed_keys.append(self.benchmark_key)
         self.streamer = UpstoxMarketStreamer(
-            settings.upstox_access_token, keys,
+            settings.upstox_access_token, feed_keys,
             on_minutes=lambda batch: loop.call_soon_threadsafe(self.enqueue, batch),
             on_gap=self.builder.reset)
         self.tasks = [asyncio.create_task(job(), name=job.__name__) for job in
@@ -204,8 +228,10 @@ class MarketRuntime:
             bars = [store[s] for s in ordered[-KEEP_BARS:]]
             if not data_complete(bars):
                 return  # evaluate again once the repair fills the hole
-            signal = evaluate_latest(bars, self.symbol_by_key.get(key, key), utcnow(),
-                                     self.bars.get(self.benchmark_key))
+            symbol = self.symbol_by_key.get(key, key)
+            signal = evaluate_latest(bars, symbol, utcnow(),
+                                     self.bars.get(self.benchmark_key),
+                                     momentum_only=symbol in self.dynamic_symbols)
             self.counters["evaluations"] += 1
             # Claim the candle before awaiting: consume and repair both call here.
             self._evaluated[key] = newest
@@ -340,6 +366,10 @@ class MarketRuntime:
             "websocket_connected": bool(self.streamer and self.streamer.connected),
             "upstox": self.streamer.diagnostics() if self.streamer else None,
             "resolved_instruments": len(self.symbol_by_key),
+            "core_instruments": len(self.symbol_by_key) - len(self.dynamic_symbols),
+            "dynamic_momentum_symbols": sorted(self.dynamic_symbols),
+            "dynamic_momentum_count": len(self.dynamic_symbols),
+            "dynamic_candidates_skipped": self.dynamic_candidates_skipped,
             "warmed_instruments": self.warmed(),
             "unresolved_symbols": self.unresolved,
             "stale_instruments": self.stale_symbols(),

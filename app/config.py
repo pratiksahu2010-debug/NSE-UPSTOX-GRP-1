@@ -15,6 +15,11 @@ DEFAULT_WATCHLIST_SYMBOLS = (
 )
 
 
+# Broader eligible F&O candidate pool; the daily instrument master validates it.
+DYNAMIC_MOMENTUM_CANDIDATES = (
+    "AARTIIND", "ABCAPITAL", "APLAPOLLO", "AUBANK", "AUROPHARMA", "BALKRISIND", "BANDHANBNK", "BANKBARODA", "BIOCON", "CANBK", "CANFINHOME", "CROMPTON", "DABUR", "DEEPAKNTR", "FEDERALBNK", "GAIL", "GLENMARK", "GRANULES", "IDFCFIRSTB", "IEX", "INDHOTEL", "INDUSTOWER", "IOC", "IRCTC", "JUBLFOOD", "LUPIN", "MANKIND", "MARICO", "MAXHEALTH", "MCX", "MFSL", "NATIONALUM", "NMDC", "OBEROIRLTY", "OFSS", "PETRONET", "PIIND", "PNB", "RBLBANK", "SAIL", "SBICARD", "SRF", "TATACOMM", "TORNTPHARM", "TORNTPOWER", "TV18BRDCST", "UNIONBANK", "UPL", "VOLTAS", "ZEEL", "ZYDUSLIFE", "PVRINOX", "ESCORTS", "MANAPPURAM", "LICHSGFIN", "RAMCOCEM", "SYNGENE", "PAGEIND", "CONCOR", "METROPOLIS"
+)
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -42,6 +47,8 @@ class Settings(BaseSettings):
     signal_max_age_seconds: int = Field(default=120, ge=30, le=280)
     cooldown_minutes: int = Field(default=30, ge=5, le=240)
     max_symbols: int = Field(default=100, ge=1, le=200)
+    dynamic_universe_enabled: bool = True
+    dynamic_symbol_count: int = Field(default=30, ge=0, le=60)
 
     @property
     def symbols(self) -> list[str]:
@@ -50,6 +57,13 @@ class Settings(BaseSettings):
             for symbol in self.watchlist_symbols.split(",")
             if symbol.strip()
         })[: self.max_symbols]
+
+    @property
+    def dynamic_candidate_symbols(self) -> list[str]:
+        if not self.dynamic_universe_enabled or self.dynamic_symbol_count == 0:
+            return []
+        core = set(self.symbols)
+        return [s for s in DYNAMIC_MOMENTUM_CANDIDATES if s not in core]
 
     def validate_runtime(self) -> None:
         if self.orders_enabled or not self.signal_only:
