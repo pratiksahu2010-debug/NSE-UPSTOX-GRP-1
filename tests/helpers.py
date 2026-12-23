@@ -70,7 +70,7 @@ def vwap_reclaim_day() -> list[Candle]:
     out, previous = [], 99.9
     for i, (close, volume) in enumerate(rows):
         high = max(previous, close) + (0.15 if i != 6 else 0.25)
-        low = min(previous, close) - (0.15 if i != 7 else 0.05)
+        low = (min(previous, close) - 0.15) if i != 7 else 100.20
         out.append(bar(TODAY, i, previous, high, low, close, volume))
         previous = close
     return out
