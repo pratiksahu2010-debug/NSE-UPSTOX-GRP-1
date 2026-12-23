@@ -30,6 +30,14 @@ REPAIR_DELAY = 15          # seconds after bar close before using REST
 REPAIR_ATTEMPTS = 3
 
 
+def _candidate_diagnostics(candidates: list[str], selected: set[str],
+                           resolved_symbols: set[str]) -> tuple[list[str], list[str]]:
+    """Separate resolved-but-unselected candidates from unresolved symbols."""
+    skipped = [s for s in candidates if s in resolved_symbols and s not in selected]
+    unresolved = [s for s in candidates if s not in resolved_symbols]
+    return skipped, unresolved
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -50,6 +58,7 @@ class MarketRuntime:
         self.unresolved: list[str] = []
         self.dynamic_symbols: set[str] = set()
         self.dynamic_candidates_skipped: list[str] = []
+        self.dynamic_candidates_unresolved: list[str] = []
         self.last_minute_at: dict[str, datetime] = {}
         self._evaluated: dict[str, datetime] = {}
         self._repairs: dict[str, tuple[int, int, float]] = {}
@@ -90,8 +99,14 @@ class MarketRuntime:
         self.dynamic_symbols = set(selected)
         selected_names = set(core_symbols) | self.dynamic_symbols
         resolved = {symbol: key for symbol, key in resolved_all.items() if symbol in selected_names}
-        self.dynamic_candidates_skipped = [s for s in candidate_symbols if s not in self.dynamic_symbols]
-        self.unresolved.extend(s for s in candidate_symbols if s not in resolved_all)
+        resolved_candidate_names = set(resolved_all) & set(candidate_symbols)
+        (self.dynamic_candidates_skipped,
+         self.dynamic_candidates_unresolved) = _candidate_diagnostics(
+            candidate_symbols, self.dynamic_symbols, resolved_candidate_names)
+        # The resolver already reports missing core and candidate symbols. Merge
+        # the candidate diagnostics without repeating symbols in /ready.
+        self.unresolved = list(dict.fromkeys(
+            self.unresolved + self.dynamic_candidates_unresolved))
         if not resolved:
             raise RuntimeError("No active instruments selected")
         self.symbol_by_key = {key: symbol for symbol, key in resolved.items()}
@@ -370,6 +385,7 @@ class MarketRuntime:
             "dynamic_momentum_symbols": sorted(self.dynamic_symbols),
             "dynamic_momentum_count": len(self.dynamic_symbols),
             "dynamic_candidates_skipped": self.dynamic_candidates_skipped,
+            "dynamic_candidates_unresolved": self.dynamic_candidates_unresolved,
             "warmed_instruments": self.warmed(),
             "unresolved_symbols": self.unresolved,
             "stale_instruments": self.stale_symbols(),
